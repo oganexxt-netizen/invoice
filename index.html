@@ -391,6 +391,8 @@ function subLine(){
 }
 function subCashAr(){ return subAr(SUB_CFG.cash); }
 function subInstaAr(){ return subAr(SUB_CFG.instapay); }
+function subWaLoc(){ var s = String(SUB_CFG.whatsapp || '').replace(/[^0-9]/g, ''); return (s.length === 12 && s.charAt(0) === '2') ? ('0' + s.slice(2)) : s; }
+function subWaAr(){ return subAr(subWaLoc()); }
 function subPriceHtml(){
   var old = SUB_CFG.oldPriceText ? '<s class="oldprice">' + SUB_CFG.oldPriceText + '</s> ' : '';
   return old + SUB_CFG.priceText;
@@ -465,6 +467,8 @@ function vSub(){
      + '<button class="cbtn" data-copy="' + esc(SUB_CFG.cash) + '" data-msg="اتنسخ ' + esc(SUB_CFG.cash) + '">نسخ</button></div>'
      + '<div class="prow"><span>إنستاباي</span><b dir="ltr">' + subInstaAr() + '</b>'
      + '<button class="cbtn" data-copy="' + esc(SUB_CFG.instapay) + '" data-msg="اتنسخ ' + esc(SUB_CFG.instapay) + '">نسخ</button></div>'
+     + '<div class="prow"><span>واتساب</span><b dir="ltr">' + subWaAr() + '</b>'
+     + '<button class="cbtn" data-copy="' + esc(subWaLoc()) + '" data-msg="اتنسخ ' + esc(subWaLoc()) + '">نسخ</button></div>'
      + '<a class="btn wa" href="' + subWaLink() + '" target="_blank" rel="noopener">' + SUB_WA_SVG + ' حوّلت، بعت السكرين</a>'
      + '<div class="muted" style="margin-top:8px;text-align:center">هيفتح واتساب برسالة فيها كود الجهاز والخطة.</div></div>';
   h += '<div class="card"><h2>عندك كود تفعيل؟</h2>'
