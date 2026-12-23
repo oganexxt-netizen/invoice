@@ -2,7 +2,7 @@
    بيخزّن ملفات التطبيق عشان يفتح من غير نت.
    لينك التفعيل <رابط التطبيق>#activate=CODE بيفضل شغال: الهاش (اللي بعد #)
    مش بيتبعت للسيرفر ولا للسيرفس وركر، والسيرفر بيرجّع index.html زي ما هو. */
-const CACHE = 'fatoura-shell-v3';
+const CACHE = 'fatoura-shell-v4';
 const SHELL = [
   './',
   './manifest.webmanifest',
