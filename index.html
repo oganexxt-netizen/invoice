@@ -117,6 +117,13 @@ input[type=text],input[type=number],input[type=tel]{width:100%;border:1px solid 
 .orow .btn{flex:1;margin-top:0}
 .ownerline{text-align:center;padding:16px 0 8px}
 .ownerlink{background:none;border:0;font-family:inherit;font-size:11px;color:#A7B0BA;letter-spacing:.3px;padding:8px;cursor:pointer}
+
+/* قائمة الإلغاء — زرار الواتساب في شاشة القفل */
+.subbtn.wa,.btn.wa{background:linear-gradient(160deg,#2FA85A,#1E8547);color:#fff;border-color:#1E8547;
+  box-shadow:0 10px 24px -16px rgba(30,133,71,.9);text-decoration:none;display:flex;align-items:center;
+  justify-content:center;gap:8px;width:100%}
+.subbtn.wa:active,.btn.wa:active{transform:scale(.985)}
+.lock .lsub{max-width:34ch;margin-inline:auto}
 </style>
 <!-- تطبيق قابل للتثبيت على الموبايل (PWA) -->
 <link rel="manifest" href="manifest.webmanifest">
@@ -172,7 +179,7 @@ var st={screen:'home',cur:null,sub:false};
 
    تفعيل المالك السري (من غير كود):
    افتحي «اشتراكي» ← انزلي لآخر الصفحة ← دوسي على السطر الصغير اللي مكتوب
-   فيه «الإصدار ١٫٠» ← اكتبي رقم المالك (ownerPin تحت) ← هيظهرلك
+   فيه «الإصدار ١٫١» ← اكتبي رقم المالك (ownerPin تحت) ← هيظهرلك
    «تفعيل سنة» و«تفعيل شهر» و«إلغاء التفعيل».
    ===================================================================== */
 var SUB_CFG = {
@@ -188,6 +195,59 @@ var SUB_CFG = {
   gate      : true,                                   /* ← مفتاح القفل: true = المحتوى بيتقفل بعد التجربة/الانتهاء، false = مفيش قفل خالص */
   secret    : 'OGAX-7K2M-Q9LP-4VZR'                   /* ← السر متظبط من المالكة، ونفس القيمة في نوري وبيتنا والفاتورة ومولّد الأكواد. مفيش داعي تغيّريها إلا لو الأكواد اتسرّبت أو اتشاركت */
 };
+
+
+/* =====================================================================
+   قائمة الإلغاء (لو العميل طلب استرجاع فلوس)
+   التطبيق بيسأل عن ملف صغير على النت أول ما يفتح.
+   - مفيش نت أو الملف مش موجود أو حصل أي خطأ: مفيش أي تغيير خالص.
+   - بس لو الكود بتاع الجهاز ده موجود في القائمة، التطبيق بيقفل،
+     والقفل بيفضل محفوظ على الجهاز حتى لو بقى من غير نت بعد كده.
+   ===================================================================== */
+var SUB_REVOKE_URL = 'https://oganexxt-netizen.github.io/Nouri/revoked.json';
+
+function subRevHash(code){
+  var base = 'RV1|' + String(code || '').toUpperCase(), out = '', i;
+  for (i = 0; i < 8; i++){ out += SUB_ALPHA.charAt(subHash(base + '|' + i) & 31); }
+  return out;
+}
+function subRevokeCheck(){
+  if (!SUB.code || SUB.revoked) return Promise.resolve(false);
+  if (typeof fetch !== 'function') return Promise.resolve(false);
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve(false);
+  var url = SUB_REVOKE_URL + '?t=' + Math.floor(Date.now() / 3600000);
+  return fetch(url, { cache: 'no-store' })
+    .then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(j){
+      if (!j || !j.codes || !j.codes.length) return false;
+      var mine = subRevHash(SUB.code), i;
+      for (i = 0; i < j.codes.length; i++){
+        if (String(j.codes[i]).toUpperCase() === mine){
+          SUB.revoked = true;
+          SUB.revokedAt = subToday();
+          subSave();
+          return true;
+        }
+      }
+      return false;
+    })
+    .catch(function(){ return false; });
+}
+function subWaHref(){
+  var msg = 'السلام عليكم، التطبيق بيقول إن اشتراكي اتقفل. ممكن أعرف السبب؟';
+  return 'https://wa.me/' + SUB_CFG.whatsapp + '?text=' + encodeURIComponent(msg);
+}
+function subRevokeScreen(){
+  var when = SUB.revokedAt ? (' يوم ' + subArDate(SUB.revokedAt)) : '';
+  return '<div class="lock">'
+    + '<div class="lock-ic">' + SUB_LOCK_SVG + '</div>'
+    + '<h1>الاشتراك ملغي</h1>'
+    + '<p class="lsub">اشتراكك في ' + SUB_CFG.appName + ' اتلغى' + when + '.</p>'
+    + '<p class="ltext">كل بياناتك زي ما هي — مش هيتمسح أي حاجة. لو في حاجة مش واضحة، كلّم صاحب التطبيق على واتساب.</p>'
+    + '<a class="btn wa" href="' + subWaHref() + '" target="_blank" rel="noopener">كلّمه على واتساب</a>'
+    + '<button class="btn" id="lockSub" style="margin-top:9px">اشتراكي</button>'
+    + '</div>';
+}
 
 var SUB_ALPHA  = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ23456789';
 var SUB_KEY    = 'fatoura_sub_v1';
@@ -274,6 +334,7 @@ function subSetExpiry(months, code){
   if (SUB.expiry && subDays(today, SUB.expiry) >= 0) from = subNextDay(SUB.expiry); /* التجديد بيكمل بعد آخر يوم */
   SUB.expiry = subAddMonths(from, months);
   SUB.months = months; SUB.code = code || ''; SUB.activated = today;
+  SUB.revoked = false; SUB.revokedAt = '';   /* كود جديد = الاشتراك رجع شغال */
   subSave();
   return SUB.expiry;
 }
@@ -313,7 +374,8 @@ function subStatus(){
   } else {
     s.expiry = ''; s.daysLeft = -1; s.active = false; s.remaining = 0;
   }
-  s.locked = !!SUB_CFG.gate && !s.active && !s.trialActive;
+  s.revoked = !!SUB.revoked;
+  s.locked = !!SUB_CFG.gate && (s.revoked || (!s.active && !s.trialActive));
   return s;
 }
 function subLeftText(s){
@@ -322,6 +384,7 @@ function subLeftText(s){
 }
 function subLine(){
   var s = subStatus();
+  if (s.revoked) return 'الاشتراك ملغي — كلّم صاحب التطبيق';
   if (s.active) return 'شغال لحد ' + subArDate(s.expiry) + ' · ' + subLeftText(s);
   if (s.trialActive) return 'تجربة مجانية · فاضل ' + subDaysAr(s.trialLeft);
   return 'الاشتراك خلص — جدّدي';
@@ -427,7 +490,7 @@ function subOwnerArea(){
       + '<button class="btn ghost" id="ownerCancel">إلغاء</button>'
       + '<div class="submsg" id="ownerMsg"></div></div>';
   }
-  return '<div class="ownerline"><button class="ownerlink" id="ownerDot">فاتورة · الإصدار ١٫٠</button></div>';
+  return '<div class="ownerline"><button class="ownerlink" id="ownerDot">فاتورة · الإصدار ١٫١</button></div>';
 }
 
 function subWatchHash(){
@@ -446,6 +509,7 @@ function subActResult(r){
 
 function lockScreen(){
   var s = subStatus();
+  if (s.revoked) return subRevokeScreen();
   var msg = s.expiry ? ('اشتراكك خلص يوم ' + subArDate(s.expiry)) : ('خلصت التجربة المجانية يوم ' + subArDate(s.trialEnd));
   return '<div class="lock">'
     + '<div class="lock-ic">' + SUB_LOCK_SVG + '</div>'
@@ -806,6 +870,24 @@ if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(function () {});
   });
 }
+</script>
+
+<script>
+/* فحص قائمة الإلغاء أول ما التطبيق يفتح — بس لو فيه نت، ومفيش أي تأثير لو الفحص فشل */
+(function(){
+  function run(){
+    try {
+      subRevokeCheck().then(function(hit){
+        if (!hit) return;
+        try { render(); } catch (e) {}
+        try { if (typeof renderPage === 'function') renderPage(); } catch (e) {}
+      });
+    } catch (e) {}
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ setTimeout(run, 600); });
+  else setTimeout(run, 600);
+  window.addEventListener('online', run);
+})();
 </script>
 </body>
 </html>
