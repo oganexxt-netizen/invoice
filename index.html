@@ -204,7 +204,7 @@ var SUB_CFG = {
    - بس لو الكود بتاع الجهاز ده موجود في القائمة، التطبيق بيقفل،
      والقفل بيفضل محفوظ على الجهاز حتى لو بقى من غير نت بعد كده.
    ===================================================================== */
-var SUB_REVOKE_URL = 'https://oganexxt-netizen.github.io/Nouri/revoked.json';
+var SUB_REVOKE_URL = 'revoked.json';   /* من نفس أصل التطبيق، مش من جيت هاب */
 
 function subRevHash(code){
   var base = 'RV1|' + String(code || '').toUpperCase(), out = '', i;
@@ -212,26 +212,52 @@ function subRevHash(code){
   return out;
 }
 function subRevokeCheck(){
-  if (!SUB.code || SUB.revoked) return Promise.resolve(false);
-  if (typeof fetch !== 'function') return Promise.resolve(false);
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve(false);
-  var url = SUB_REVOKE_URL + '?t=' + Math.floor(Date.now() / 3600000);
-  return fetch(url, { cache: 'no-store' })
-    .then(function(r){ return r.ok ? r.json() : null; })
-    .then(function(j){
-      if (!j || !j.codes || !j.codes.length) return false;
-      var mine = subRevHash(SUB.code), i;
-      for (i = 0; i < j.codes.length; i++){
-        if (String(j.codes[i]).toUpperCase() === mine){
-          SUB.revoked = true;
-          SUB.revokedAt = subToday();
-          subSave();
-          return true;
-        }
+  if (typeof fetch !== 'function') return Promise.resolve('none');
+  var dev = String(subDevice() || '').toUpperCase();
+  var mine = SUB.code ? subRevHash(SUB.code) : '';
+  if (!dev && !mine) return Promise.resolve('none');
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve('none');
+  var ctrl = null;
+  try { ctrl = new AbortController(); } catch (e) {}
+  var opts = { cache: 'no-store', credentials: 'same-origin' };
+  if (ctrl) opts.signal = ctrl.signal;
+  var to = setTimeout(function(){ try { if (ctrl) ctrl.abort(); } catch (e) {} }, 4000);
+  return fetch(SUB_REVOKE_URL + '?t=' + Date.now(), opts)
+    .then(function(r){ clearTimeout(to); return (r && r.ok) ? r.text() : null; })
+    .then(function(txt){
+      if (txt == null) return 'none';
+      var list = null;
+      try {
+        var j = JSON.parse(txt);
+        if (Array.isArray(j)) list = j;
+        else if (j && Array.isArray(j.codes)) list = j.codes;
+      } catch (e) {}
+      if (!list) return 'bad';
+      var hit = false, i;
+      for (i = 0; i < list.length; i++){
+        var u = String(list[i] == null ? '' : list[i]).trim().toUpperCase();
+        if (!u) continue;
+        if (u === dev || (mine && u === mine)) { hit = true; break; }
       }
-      return false;
+      if (hit){
+        if (!SUB.revoked){ SUB.revoked = true; SUB.revokedAt = subToday(); subSave(); }
+        return 'hit';
+      }
+      if (SUB.revoked){ SUB.revoked = false; SUB.revokedAt = ''; subSave(); return 'cleared'; }
+      return 'clear';
     })
-    .catch(function(){ return false; });
+    .catch(function(){ clearTimeout(to); return 'fail'; });
+}
+function subRevokeRetry(){
+  if (typeof toast === 'function') toast('بنحاول نتأكد…');
+  subRevokeCheck().then(function(r){
+    try { render(); } catch (e) {}
+    try { if (typeof renderPage === 'function') renderPage(); } catch (e) {}
+    if (typeof toast !== 'function') return;
+    if (r === 'cleared' || r === 'clear') toast('الاشتراك بقى سليم — أهلاً بيك');
+    else if (r === 'hit') toast('لسه الاشتراك ملغي');
+    else toast('مش عارفين نتأكد دلوقتي — جرّب تاني لما النت يرجع');
+  });
 }
 function subWaHref(){
   var msg = 'السلام عليكم، التطبيق بيقول إن اشتراكي اتقفل. ممكن أعرف السبب؟';
@@ -239,16 +265,18 @@ function subWaHref(){
 }
 function subRevokeScreen(){
   var when = SUB.revokedAt ? (' يوم ' + subArDate(SUB.revokedAt)) : '';
+  var dev = String(subDevice() || '');
   return '<div class="lock">'
     + '<div class="lock-ic">' + SUB_LOCK_SVG + '</div>'
     + '<h1>الاشتراك ملغي</h1>'
     + '<p class="lsub">اشتراكك في ' + SUB_CFG.appName + ' اتلغى' + when + '.</p>'
-    + '<p class="ltext">كل بياناتك زي ما هي — مش هيتمسح أي حاجة. لو في حاجة مش واضحة، كلّم صاحب التطبيق على واتساب.</p>'
-    + '<a class="btn wa" href="' + subWaHref() + '" target="_blank" rel="noopener">كلّمه على واتساب</a>'
-    + '<button class="btn" id="lockSub" style="margin-top:9px">اشتراكي</button>'
+    + '<p class="ltext">كل بياناتك زي ما هي — مش هيتمسح أي حاجة. لو في حاجة مش واضحة، كلّم صاحب التطبيق.</p>'
+    + '<div class="lockcode">كود الجهاز: <b dir="ltr">' + esc(dev) + '</b></div>'
+    + '<a class="btn wa" href="' + subWaHref() + '" target="_blank" rel="noopener">كلّمه على واتساب 01124349186</a>'
+    + '<button class="btn" id="revRetry" style="margin-top:9px">جرّب تتأكد تاني</button>'
+    + '<button class="btn ghost" id="lockSub" style="margin-top:9px">اشتراكي</button>'
     + '</div>';
 }
-
 var SUB_ALPHA  = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ23456789';
 var SUB_KEY    = 'fatoura_sub_v1';
 var SUB_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -881,8 +909,8 @@ if ('serviceWorker' in navigator) {
 (function(){
   function run(){
     try {
-      subRevokeCheck().then(function(hit){
-        if (!hit) return;
+      subRevokeCheck().then(function(r){
+        if (r !== 'hit' && r !== 'cleared') return;
         try { render(); } catch (e) {}
         try { if (typeof renderPage === 'function') renderPage(); } catch (e) {}
       });
@@ -891,6 +919,10 @@ if ('serviceWorker' in navigator) {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ setTimeout(run, 600); });
   else setTimeout(run, 600);
   window.addEventListener('online', run);
+  document.addEventListener('click', function(e){
+    var t = e.target && e.target.closest ? e.target.closest('#revRetry') : null;
+    if (t){ e.preventDefault(); subRevokeRetry(); }
+  }, true);
 })();
 </script>
 </body>
